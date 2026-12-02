@@ -1,0 +1,159 @@
+version: '3.9'
+
+services:
+  mysql-catalog:
+    image: mysql:8.0
+    container_name: shoplite-mysql-catalog
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: catalog_db
+      MYSQL_USER: catalog_user
+      MYSQL_PASSWORD: catalog_password
+    ports:
+      - "3307:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpassword"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - mysql_catalog_data:/var/lib/mysql
+
+  mysql-orders:
+    image: mysql:8.0
+    container_name: shoplite-mysql-orders
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: orders_db
+      MYSQL_USER: orders_user
+      MYSQL_PASSWORD: orders_password
+    ports:
+      - "3308:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpassword"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - mysql_orders_data:/var/lib/mysql
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: shoplite-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  catalog-inventory:
+    build:
+      context: ./services/catalog-inventory
+      dockerfile: Dockerfile
+    container_name: shoplite-catalog-inventory
+    restart: unless-stopped
+    environment:
+      PORT: 3001
+      DB_HOST: mysql-catalog
+      DB_PORT: 3306
+      DB_USER: catalog_user
+      DB_PASSWORD: catalog_password
+      DB_NAME: catalog_db
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+    ports:
+      - "3001:3001"
+    depends_on:
+      mysql-catalog:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  orders-service:
+    build:
+      context: ./services/orders
+      dockerfile: Dockerfile
+    container_name: shoplite-orders
+    restart: unless-stopped
+    environment:
+      PORT: 3002
+      DB_HOST: mysql-orders
+      DB_PORT: 3306
+      DB_USER: orders_user
+      DB_PASSWORD: orders_password
+      DB_NAME: orders_db
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      INVENTORY_SERVICE_URL: http://catalog-inventory:3001
+      INVENTORY_TIMEOUT_MS: 800
+      INVENTORY_MAX_RETRIES: 2
+      PAYMENT_FAIL_RATE: 0.3
+    ports:
+      - "3002:3002"
+    depends_on:
+      mysql-orders:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  api-gateway:
+    build:
+      context: ./services/api-gateway
+      dockerfile: Dockerfile
+    container_name: shoplite-api-gateway
+    restart: unless-stopped
+    environment:
+      PORT: 3000
+      CATALOG_SERVICE_URL: http://catalog-inventory:3001
+      ORDERS_SERVICE_URL: http://orders-service:3002
+    ports:
+      - "3000:3000"
+    depends_on:
+      - catalog-inventory
+      - orders-service
+
+  catalog-mfe:
+    build:
+      context: ./web/catalog-mfe
+      dockerfile: Dockerfile
+    container_name: shoplite-catalog-mfe
+    restart: unless-stopped
+    environment:
+      VITE_API_BASE_URL: http://localhost:3000
+    ports:
+      - "5001:5001"
+
+  orders-mfe:
+    build:
+      context: ./web/orders-mfe
+      dockerfile: Dockerfile
+    container_name: shoplite-orders-mfe
+    restart: unless-stopped
+    environment:
+      VITE_API_BASE_URL: http://localhost:3000
+    ports:
+      - "5002:5002"
+
+  shell:
+    build:
+      context: ./web/shell
+      dockerfile: Dockerfile
+    container_name: shoplite-shell
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    depends_on:
+      - catalog-mfe
+      - orders-mfe
+      - api-gateway
+
+volumes:
+  mysql_catalog_data:
+  mysql_orders_data:

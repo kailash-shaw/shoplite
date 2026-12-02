@@ -1,0 +1,17 @@
+{
+  "name": "shoplite-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ShopLite Microservices & Micro-Frontends Order Platform",
+  "scripts": {
+    "up": "docker compose up --build -d",
+    "down": "docker compose down -v",
+    "logs": "docker compose logs -f",
+    "test:all": "npm run test:catalog && npm run test:orders && npm run test:gateway && npm run test:mfe",
+    "test:catalog": "npm --prefix services/catalog-inventory test",
+    "test:orders": "npm --prefix services/orders test",
+    "test:gateway": "npm --prefix services/api-gateway test",
+    "test:mfe": "npm --prefix web/shell test && npm --prefix web/catalog-mfe test && npm --prefix web/orders-mfe test",
+    "verify:e2e": "node scripts/verify-acceptance.js"
+  }
+}

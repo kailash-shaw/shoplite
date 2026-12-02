@@ -1,0 +1,13 @@
+{
+  "apiBaseUrl": "http://localhost:3000",
+  "remotes": {
+    "catalog_mfe": {
+      "url": "http://localhost:5001/assets/remoteEntry.js",
+      "module": "./CatalogApp"
+    },
+    "orders_mfe": {
+      "url": "http://localhost:5002/assets/remoteEntry.js",
+      "module": "./OrdersApp"
+    }
+  }
+}
